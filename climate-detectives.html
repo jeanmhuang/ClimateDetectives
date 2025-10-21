@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Climate Detectives — Data Mystery Game</title>
+  <style>
+    :root{
+      --bg:#0e1320; --panel:#121a2e; --ink:#eaf2ff; --muted:#a9b7d9; --accent:#6ee7b7; --accent2:#60a5fa; --warn:#f59e0b; --bad:#ef4444; --good:#22c55e;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{margin:0;background:linear-gradient(180deg,#0b1020,#0d1424 60%,#0f172a);color:var(--ink);font:16px/1.5 system-ui,-apple-system,Segoe UI,Roboto,Inter,Helvetica,Arial}
+    header{display:flex;align-items:center;gap:12px;padding:14px 18px;border-bottom:1px solid #1f2a44;background:#0b1222;position:sticky;top:0;z-index:5}
+    header h1{font-size:18px;margin:0}
+    header .sub{color:var(--muted);font-size:12px}
+    .wrap{display:grid;grid-template-columns:280px 1fr;min-height:calc(100% - 56px)}
+    aside{border-right:1px solid #1f2a44;background:var(--panel);padding:14px;overflow:auto}
+    main{padding:16px 18px;}
+    .card{background:#0c1326;border:1px solid #1f2a44;border-radius:14px;padding:14px;margin:12px 0;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+    .case{display:flex;gap:10px;align-items:flex-start;cursor:pointer;border:1px solid transparent}
+    .case:hover{border-color:#233059}
+    .case h3{margin:0 0 4px 0;font-size:15px}
+    .case p{margin:0;color:var(--muted);font-size:13px}
+    .btn{background:linear-gradient(180deg,#1d2b52,#1a2748);border:1px solid #2b3b6b;color:var(--ink);padding:9px 14px;border-radius:10px;cursor:pointer}
+    .btn:hover{filter:brightness(1.1)}
+    .btn.primary{background:linear-gradient(180deg,#0ea5e9,#2563eb);border-color:#3b82f6;color:white}
+    .btn.ghost{background:transparent;border-color:#2b3b6b}
+    .toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+    .grid{display:grid;grid-template-columns:1fr 360px;gap:16px}
+    .kpi{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+    .kpi .tile{background:#0b1224;border:1px solid #1f2a44;border-radius:12px;padding:10px;text-align:center}
+    .kpi .tile b{display:block;font-size:20px}
+    canvas{width:100%;height:280px;background:#0a1020;border-radius:12px;border:1px solid #1e2a49}
+    .q{display:flex;flex-direction:column;gap:8px}
+    label{font-size:14px;color:var(--muted)}
+    select,details,summary{background:#0b1224;color:var(--ink)}
+    select{padding:10px;border-radius:10px;border:1px solid #233059}
+    .answer{font-size:14px}
+    .answer.good{color:var(--good)}
+    .answer.bad{color:var(--bad)}
+    .hint{color:var(--warn);font-size:13px}
+    .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:12px;border:1px solid #2b3b6b;color:var(--muted)}
+    .legend{display:flex;gap:12px;font-size:12px;color:var(--muted)}
+    .dot{width:10px;height:10px;border-radius:50%}
+  </style>
+</head>
+<body>
+  <header>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg"><path d="M12 2l2.39 4.84 5.34.78-3.86 3.76.91 5.32L12 14.77 6.22 16.7l.91-5.32L3.27 7.62l5.34-.78L12 2z" stroke="#6ee7b7"/></svg>
+    <div>
+      <h1>Climate Detectives</h1>
+      <div class="sub">Solve real data mysteries — read graphs, form hypotheses, learn climate science.</div>
+    </div>
+  </header>
+  <div class="wrap">
+    <aside>
+      <div class="badge">CASE FILES</div>
+      <div id="cases"></div>
+      <div class="card">
+        <div class="kpi">
+          <div class="tile"><span>Score</span><b id="kScore">0</b></div>
+          <div class="tile"><span>Streak</span><b id="kStreak">0</b></div>
+          <div class="tile"><span>Accuracy</span><b id="kAcc">—</b></div>
+        </div>
+      </div>
+      <div class="card">
+        <b>How to play</b>
+        <ol style="padding-left:18px">
+          <li>Open a case.</li>
+          <li>Study the chart(s) and clues.</li>
+          <li>Pick the most likely cause.</li>
+          <li>Submit to see if you’re right — and learn why.</li>
+        </ol>
+        <p class="hint">Every case is based on real science concepts (ENSO, SST, NDVI, albedo, etc.).</p>
+      </div>
+    </aside>
+
+    <main>
+      <div class="grid">
+        <section class="card">
+          <div class="legend" id="legend"></div>
+          <canvas id="chart" width="900" height="360" aria-label="data chart"></canvas>
+          <div class="toolbar" style="margin-top:10px">
+            <button class="btn ghost" id="btnPrev">◀ Prev</button>
+            <button class="btn ghost" id="btnNext">Next ▶</button>
+            <button class="btn" id="btnHint">Need a hint</button>
+            <button class="btn" id="btnReset">Reset case</button>
+          </div>
+        </section>
+
+        <section class="card">
+          <div id="meta"></div>
+          <div class="q" style="margin-top:10px">
+            <label for="hypo">What best explains the pattern?</label>
+            <select id="hypo"></select>
+            <div class="toolbar">
+              <button class="btn primary" id="btnSubmit">Submit answer</button>
+              <button class="btn" id="btnReveal">Reveal explanation</button>
+            </div>
+            <div class="answer" id="answer"></div>
+            <details style="margin-top:10px">
+              <summary>Learning Notes</summary>
+              <div id="notes" style="margin-top:8px;color:var(--muted)"></div>
+            </details>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+<script>
+// --- Simple seedable RNG for reproducible variations
+function mulberry32(a){return function(){var t=a+=0x6D2B79F5;t=Math.imul(t^t>>>15,t|1);t^=t+Math.imul(t^t>>>7,t|61);return ((t^t>>>14)>>>0)/4294967296}}
+
+// --- Small chart util (no libs): draws axes + multiple lines
+const ctx = document.getElementById('chart').getContext('2d');
+function drawChart(series, opts={}){
+  const W = ctx.canvas.width, H = ctx.canvas.height;
+  ctx.clearRect(0,0,W,H);
+  // padding
+  const pL=50,pR=10,pT=20,pB=40; const IW=W-pL-pR, IH=H-pT-pB;
+  // find min/max
+  let xs=[], ys=[];
+  series.forEach(s=>{xs=xs.concat(s.data.map(d=>d[0])); ys=ys.concat(s.data.map(d=>d[1]));});
+  const xMin=Math.min(...xs), xMax=Math.max(...xs);
+  const yMin=Math.min(...ys), yMax=Math.max(...ys);
+  // axes
+  ctx.strokeStyle="#223055"; ctx.lineWidth=1; ctx.beginPath();
+  ctx.moveTo(pL,pT); ctx.lineTo(pL,H-pB); ctx.lineTo(W-pR,H-pB); ctx.stroke();
+  // ticks
+  ctx.fillStyle="#8ba3d9"; ctx.font="12px system-ui";
+  const tics=5; for(let i=0;i<=tics;i++){
+    const x=pL+IW*i/tics, y=H-pB-IH*i/tics; ctx.strokeStyle="#18223f";
+    ctx.beginPath(); ctx.moveTo(x,H-pB); ctx.lineTo(x,H-pB+6); ctx.stroke();
+    const xv = xMin + (xMax-xMin)*i/tics; ctx.fillText(String(Math.round(xv)), x-8, H-pB+20);
+    ctx.beginPath(); ctx.moveTo(pL,y); ctx.lineTo(pL-6,y); ctx.stroke();
+    const yv = yMin + (yMax-yMin)*i/tics; ctx.fillText(yv.toFixed(1), 8, y+4);
+    ctx.strokeStyle="#101833"; ctx.beginPath(); ctx.moveTo(pL,y); ctx.lineTo(W-pR,y); ctx.stroke();
+  }
+  // series lines
+  const colors=["#60a5fa","#6ee7b7","#eab308","#f472b6"];
+  series.forEach((s,idx)=>{
+    ctx.strokeStyle=colors[idx%colors.length]; ctx.lineWidth=2; ctx.beginPath();
+    s.data.forEach((d,i)=>{
+      const x=pL + ( (d[0]-xMin)/(xMax-xMin) ) * IW;
+      const y=H-pB - ( (d[1]-yMin)/(yMax-yMin) ) * IH;
+      if(i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  });
+  // legend
+  const leg=document.getElementById('legend'); leg.innerHTML='';
+  series.forEach((s,i)=>{
+    const div=document.createElement('div');
+    div.innerHTML=`<span class="dot" style="background:${["#60a5fa","#6ee7b7","#eab308","#f472b6"][i%4]}"></span> ${s.label}`;
+    leg.appendChild(div);
+  })
+}
+
+// --- Case definitions (educational focus)
+const CASES=[
+  {
+    id:'enso_drought',
+    title:'The Vanishing Rains',
+    subtitle:'Why did regional rainfall plunge for two years?',
+    years:[2010,2024],
+    build:(rng)=>{ // ENSO vs rainfall anomaly
+      const y0=2010; let enso=[], rain=[]; let acc=0;
+      for(let i=0;i<=14;i++){
+        const yr=y0+i; // oscillate ENSO (Niño3.4 index proxy)
+        const e=Math.sin(i/2)+ (rng()-0.5)*0.3; enso.push([yr, +(e.toFixed(2))]);
+        const r = -0.6*e + (rng()-0.5)*0.4; // negative correlation: El Niño -> drier region
+        rain.push([yr, +(r.toFixed(2))]);
+      }
+      return {
+        series:[{label:'ENSO index (Niño3.4 proxy)', data:enso},{label:'Rainfall anomaly (m/yr)', data:rain}],
+        hypotheses:[
+          'ENSO phase shift (El Niño) suppressed rainfall via altered circulation',
+          'Urban heat island reduced regional precipitation',
+          'Volcanic aerosol cooling reduced evaporation globally',
+          'Random variability with no detectable driver'
+        ],
+        correct:0,
+        prompt:`A semi-arid region reported crop failures in ${y0+6}–${y0+7}. What explains the rainfall crash?`,
+        notes:`El Niño often weakens Walker circulation, shifting convection eastward and drying parts of the tropics/subtropics. Negative correlation between ENSO index and rainfall suggests teleconnections.`
+      }
+    }
+  },
+  {
+    id:'coral_bleach',
+    title:'Ghost Reef',
+    subtitle:'Mass coral bleaching along a tropical coast',
+    years:[2008,2022],
+    build:(rng)=>{ // SST anomaly vs bleaching events
+      const y0=2008; let sst=[], bleach=[]; let th=0.8; let degDays=0;
+      for(let i=0;i<=14;i++){
+        const yr=y0+i; const s = 0.4*Math.sin(i/2)+0.7 + (rng()-0.5)*0.2; sst.push([yr, +s.toFixed(2)]);
+        const b = s>th ? (s- th)*3 + (rng())*0.5 : (rng()-0.4)*0.2; bleach.push([yr, +(b.toFixed(2))]);
+      }
+      return {
+        series:[{label:'Sea surface temperature anomaly (°C)', data:sst},{label:'Bleaching severity index', data:bleach}],
+        hypotheses:[
+          'Marine heatwaves (high SST anomalies) caused thermal stress and bleaching',
+          'Nutrient runoff cooled the water and prevented bleaching',
+          'Overfishing alone directly triggers bleaching events',
+          'Volcanic ash fertilization caused coral whitening'
+        ],
+        correct:0,
+        prompt:`Bleaching peaks follow warm anomalies after ~weeks. What is the primary driver?`,
+        notes:`Bleaching arises when prolonged thermal stress disrupts coral–algae symbiosis. Degree Heating Weeks (DHW) correlate strongly with bleaching severity. Local stressors matter, but heat is the main trigger in mass events.`
+      }
+    }
+  },
+  {
+    id:'ndvi_road',
+    title:'Green Turns Gray',
+    subtitle:'Sudden vegetation loss near new road construction',
+    years:[2012,2024],
+    build:(rng)=>{ // NDVI decline after year of road
+      const y0=2012; let ndvi=[]; let roadYear=y0+6;
+      for(let i=0;i<=12;i++){
+        const yr=y0+i; let base=0.7+0.05*Math.sin(i/1.2) + (rng()-0.5)*0.05;
+        if(yr>=roadYear) base -= 0.05*(yr-roadYear+1); // stepwise decline
+        ndvi.push([yr, +(base.toFixed(2))]);
+      }
+      return {
+        series:[{label:'NDVI (vegetation greenness)', data:ndvi}],
+        hypotheses:[
+          'Deforestation and edge effects following road expansion',
+          'Regional CO₂ increase directly lowers NDVI via toxicity',
+          'ENSO wet phase reduced greenness',
+          'Satellite sensor error only'
+        ],
+        correct:0,
+        prompt:`Satellite greenness dips right after ${roadYear}. What explains the structural decline?`,
+        notes:`Roads can drive deforestation via access, fragmentation, and edge drying. NDVI captures canopy loss and degradation over time; change-point near the road opening supports a land-use driver.`
+      }
+    }
+  },
+  {
+    id:'glacier_mass',
+    title:'Retreating Giants',
+    subtitle:'Why is a valley glacier losing mass so quickly?',
+    years:[1995,2024],
+    build:(rng)=>{ // Temp anomaly vs cumulative mass balance
+      const y0=1995; let t=[], m=[]; let cum=0; let mb=0;
+      for(let i=0;i<=29;i++){
+        const yr=y0+i; const ta=0.02*i + 0.3*Math.sin(i/7) + (rng()-0.5)*0.1; t.push([yr, +ta.toFixed(2)]);
+        mb = -0.5*ta + (rng()-0.5)*0.2; cum += mb; m.push([yr, +cum.toFixed(2)]);
+      }
+      return {
+        series:[{label:'Air temperature anomaly (°C)', data:t},{label:'Cumulative mass balance (m w.e.)', data:m}],
+        hypotheses:[
+          'Regional warming increased melt and shifted the mass balance negative',
+          'Fresh snowfall events thickened the glacier every year',
+          'Volcanic ash cooling drove mass gains',
+          'Instrumentation drift created a false decline'
+        ],
+        correct:0,
+        prompt:`Cumulative mass balance trends downward as temperatures rise. What is the driver?`,
+        notes:`Glacier mass balance integrates winter accumulation and summer ablation. Sustained positive temperature anomalies increase melt and shift mass balance negative, driving retreat.`
+      }
+    }
+  },
+  {
+    id:'urban_heat',
+    title:'City Nights Run Hot',
+    subtitle:'A growing urban heat island in nightly temps',
+    years:[2005,2024],
+    build:(rng)=>{ // Urban vs rural nighttime temps w/ widening gap
+      const y0=2005; let urban=[], rural=[];
+      for(let i=0;i<=19;i++){
+        const yr=y0+i; const base = 20 + 0.05*i; // slow baseline warming
+        const u = base + 0.2 + 0.05*i + (rng()-0.5)*0.2; // extra anthropogenic heat + reduced cooling
+        const r = base + (rng()-0.5)*0.2;
+        urban.push([yr, +u.toFixed(2)]); rural.push([yr, +r.toFixed(2)]);
+      }
+      return {
+        series:[{label:'Urban nighttime temp (°C)', data:urban},{label:'Rural nighttime temp (°C)', data:rural}],
+        hypotheses:[
+          'Increased impervious surfaces and waste heat trapped night warmth in the city',
+          'Higher daytime rainfall cooled nights more in the city than rural',
+          'Ocean upwelling lowered both temperatures equally',
+          'Data logger in the city was placed in shade'
+        ],
+        correct:0,
+        prompt:`The urban–rural gap grows, especially at night. What explains the divergence?`,
+        notes:`Urban heat islands arise from low albedo, impervious materials, reduced evapotranspiration, and anthropogenic heat. Nighttime gaps are a classic signature.`
+      }
+    }
+  },
+  {
+    id:'wildfire_pm',
+    title:'Smoke on the Wind',
+    subtitle:'Air quality crashes during regional burn seasons',
+    years:[2010,2024],
+    build:(rng)=>{ // Burned area vs PM2.5 with wind variability
+      const y0=2010; let burn=[], pm=[]; let wind=[];
+      for(let i=0;i<=14;i++){
+        const yr=y0+i; const b = Math.max(0, 50 + 10*Math.sin(i) + (rng()-0.5)*20); burn.push([yr, +b.toFixed(0)]);
+        const w = 5 + 2*Math.cos(i/2) + (rng()-0.5)*1.5; wind.push([yr, +w.toFixed(2)]);
+        const p = 5 + 0.2*b + 1.2*Math.max(0,w-5) + (rng()-0.5)*3; pm.push([yr, +p.toFixed(1)]);
+      }
+      return {
+        series:[{label:'Burned area (thousand ha)', data:burn},{label:'PM2.5 anomaly (µg/m³)', data:pm}],
+        hypotheses:[
+          'Wildfire smoke increased PM2.5, modulated by winds transporting plumes',
+          'Ocean spray increased PM2.5 uniformly regardless of fires',
+          'Urban traffic alone explains the spikes',
+          'Sensor miscalibration created random peaks'
+        ],
+        correct:0,
+        prompt:`PM2.5 spikes align with big burn years and certain wind patterns. What is the cause?`,
+        notes:`Wildfires emit fine particulates; advection can transport smoke long distances. Burn extent and winds jointly shape PM2.5 anomalies.`
+      }
+    }
+  },
+  {
+    id:'snow_albedo',
+    title:'Fading White, Warming Light',
+    subtitle:'Spring snow cover shrinks as surface warms',
+    years:[2000,2024],
+    build:(rng)=>{ // Snow cover fraction vs albedo/temperature
+      const y0=2000; let snow=[], temp=[];
+      for(let i=0;i<=24;i++){
+        const yr=y0+i; const sc = Math.max(0, 60 - 1.2*i + (rng()-0.5)*3); snow.push([yr, +sc.toFixed(1)]);
+        const t = -0.5 + 0.04*i + (rng()-0.5)*0.2; temp.push([yr, +t.toFixed(2)]);
+      }
+      return {
+        series:[{label:'Spring snow cover (%)', data:snow},{label:'Surface temperature anomaly (°C)', data:temp}],
+        hypotheses:[
+          'Reduced snow cover lowers albedo, increasing absorbed sunlight and warming (feedback)',
+          'Snow reflects heat into space causing cooling and more snow',
+          'Underground magma directly melted continental snow',
+          'Satellite artifacts only'
+        ],
+        correct:0,
+        prompt:`As snow cover declines, temperatures trend upward. What feedback explains this?`,
+        notes:`Snow–albedo feedback: less snow → lower reflectivity → more absorbed solar energy → warming → further snow loss, especially in spring at high latitudes.`
+      }
+    }
+  }
+];
+
+// --- State & UI wiring
+let state={ idx:0, score:0, streak:0, total:0, correct:0, caseData:[] };
+const rng = mulberry32(42);
+
+function buildAll(){
+  state.caseData = CASES.map(c=>({ def:c, built:c.build(rng) }));
+}
+
+function fmtAcc(){ if(state.total===0) return '—'; return Math.round(100*state.correct/state.total)+'%'; }
+function refreshKPI(){
+  document.getElementById('kScore').textContent=state.score;
+  document.getElementById('kStreak').textContent=state.streak;
+  document.getElementById('kAcc').textContent=fmtAcc();
+}
+
+function renderCaseList(){
+  const wrap=document.getElementById('cases'); wrap.innerHTML='';
+  state.caseData.forEach((c,i)=>{
+    const el=document.createElement('div'); el.className='card case'; el.tabIndex=0;
+    el.innerHTML=`<div>
+      <h3>${c.def.title}</h3>
+      <p>${c.def.subtitle}</p>
+    </div>`;
+    el.onclick=()=>{state.idx=i; loadCase();}
+    wrap.appendChild(el);
+  })
+}
+
+function loadCase(){
+  const c = state.caseData[state.idx];
+  drawChart(c.built.series);
+  const meta = document.getElementById('meta');
+  meta.innerHTML = `<div class="badge">CASE ${state.idx+1} • ${c.def.id}</div>
+  <h2 style="margin:6px 0">${c.def.title}</h2>
+  <div style="color:var(--muted)">${c.built.prompt}</div>`;
+  // options
+  const sel=document.getElementById('hypo'); sel.innerHTML='';
+  c.built.hypotheses.forEach((h,idx)=>{
+    const o=document.createElement('option'); o.value=idx; o.textContent=h; sel.appendChild(o);
+  });
+  document.getElementById('answer').textContent='';
+  document.getElementById('notes').textContent=c.built.notes;
+}
+
+function submit(){
+  const c=state.caseData[state.idx];
+  const pick = +document.getElementById('hypo').value;
+  state.total++;
+  if(pick===c.built.correct){
+    state.score+=100; state.streak++; state.correct++;
+    showAnswer(true, 'Correct! You identified the most plausible driver.');
+  } else {
+    state.streak=0; state.score=Math.max(0,state.score-20);
+    const why = `Not quite. Compare how the curve you chose relates (direction, lag) to the observed impacts.`;
+    showAnswer(false, why);
+  }
+  refreshKPI();
+}
+
+function showAnswer(ok,msg){
+  const el=document.getElementById('answer');
+  el.className='answer ' + (ok?'good':'bad');
+  const c=state.caseData[state.idx];
+  const correctText = c.built.hypotheses[c.built.correct];
+  el.innerHTML = `${msg}<br><small><b>Most supported:</b> ${correctText}</small>`;
+}
+
+function next(dx){
+  state.idx=(state.idx+dx+state.caseData.length)%state.caseData.length; loadCase();
+}
+
+function showHint(){
+  const c=state.caseData[state.idx];
+  const el=document.getElementById('answer');
+  el.className='answer';
+  const tips = {
+    enso_drought:'Look for inverse correlation and multi-month persistence. Which curve peaks when the other dips?',
+    coral_bleach:'Which line crosses a stress threshold before the other spikes? Consider lag (weeks).',
+    ndvi_road:'Is there a structural break near a specific year rather than random noise?',
+    glacier_mass:'One curve trends gently up; the other trends steadily down. Think energy balance.',
+    urban_heat:'Compare urban vs rural at night. Which physical processes keep cities warm after sunset?',
+    wildfire_pm:'Do PM spikes coincide with burn extent and favorable transport conditions?',
+    snow_albedo:'As reflectivity drops, what happens to absorbed sunlight and temperature?'
+  };
+  el.innerHTML = `<span class="hint">Hint: ${tips[c.def.id]}</span>`;
+}
+
+function resetCase(){
+  // rebuild only current for variety
+  const i=state.idx; state.caseData[i] = { def:CASES[i], built:CASES[i].build(mulberry32(Math.floor(Math.random()*1e9)))};
+  loadCase();
+}
+
+// --- Init
+buildAll();
+renderCaseList();
+loadCase();
+refreshKPI();
+
+// --- Events
+const q = (id)=>document.getElementById(id);
+q('btnSubmit').onclick=submit;
+q('btnNext').onclick=()=>next(1);
+q('btnPrev').onclick=()=>next(-1);
+q('btnHint').onclick=showHint;
+q('btnReset').onclick=resetCase;
+q('btnReveal').onclick=()=>{ showAnswer(true,'Revealed.'); };
+</script>
+</body>
+</html>
